@@ -1,0 +1,1518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>How AI answers get made — and how your clients get cited</title>
+<meta name="description" content="A team explainer for SEO strategists: what a model actually does with a prospect's question — the judgment loop — and the three things it changes about SEO: fan-out, fetchability, and citations. Article on the left, live 3D model on the right." />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B1210'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='%232FC875' stroke-width='2.6'/%3E%3Ccircle cx='24.2' cy='11.5' r='3.1' fill='%23E9B44C'/%3E%3C/svg%3E" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=Spline+Sans+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+<style>
+/* ================================================================
+   SONAR ROOM, READING PANE EDITION
+   Left: a paper article you scroll. Right: one live 3D model of
+   the judgment loop that reacts to where you are in the article.
+   ================================================================ */
+:root{
+  --bg:            oklch(0.13 0.015 160);
+  --paper:         oklch(0.975 0.004 140);
+  --paper-dim:     oklch(0.945 0.006 140);
+  --ink:           oklch(0.23 0.012 160);
+  --ink-2:         oklch(0.44 0.012 160);
+  --line:          oklch(0.89 0.008 150);
+  --green:         oklch(0.70 0.150 152);
+  --green-bright:  oklch(0.84 0.150 152);
+  --green-deep:    oklch(0.46 0.115 152);
+  --amber:         oklch(0.80 0.130 80);
+  --amber-deep:    oklch(0.50 0.105 70);
+  --rose-deep:     oklch(0.46 0.13 25);
+  --rose-soft:     oklch(0.94 0.02 25);
+  --dark-text:     oklch(0.94 0.008 150);
+  --dark-muted:    oklch(0.75 0.018 155);
+  --dark-panel:    oklch(0.16 0.016 160 / .78);
+  --dark-border:   oklch(0.98 0.01 150 / .14);
+
+  --col-w: min(46vw, 680px);
+  --ease-out: cubic-bezier(.19,1,.22,1);
+  --shadow-card: 0 30px 80px -30px oklch(0 0 0 / .8), 0 4px 18px -8px oklch(0 0 0 / .5);
+  --font-display:"Bricolage Grotesque", system-ui, sans-serif;
+  --font-mono:"Spline Sans Mono", ui-monospace, monospace;
+}
+*{ box-sizing:border-box }
+html{ -webkit-text-size-adjust:100%; scroll-behavior:smooth }
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:var(--font-display); font-weight:400;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+h1,h2,h3{ text-wrap:balance }
+p{ text-wrap:pretty }
+
+/* ---------------- Stage (right workspace) ---------------- */
+#stage{ position:fixed; inset:0; z-index:0; background:var(--bg); }
+#stage canvas{ display:block; width:100%; height:100%; cursor:grab }
+#stage::after{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(130% 90% at 62% 30%, transparent 55%, oklch(0.07 0.01 160 / .5) 100%),
+    radial-gradient(90% 60% at 62% 112%, oklch(0.06 0.01 160 / .55), transparent 60%);
+}
+#loading{
+  position:fixed; right:0; top:0; width:calc(100vw - var(--col-w)); height:100vh;
+  z-index:5; display:grid; place-items:center; pointer-events:none;
+  font-family:var(--font-mono); font-size:12px; letter-spacing:.14em; color:var(--dark-muted);
+  transition:opacity .5s var(--ease-out);
+}
+#loading.hide{ opacity:0 }
+
+/* scroll progress */
+#rail{ position:fixed; top:0; left:0; right:0; height:3px; z-index:50 }
+#rail i{ display:block; height:100%; width:0%; background:var(--green) }
+
+/* stage chrome */
+.stagebtns{ position:fixed; right:18px; top:14px; z-index:20; display:flex; gap:7px }
+.sbtn{
+  appearance:none; cursor:pointer; font:inherit; font-weight:600; font-size:12px;
+  color:var(--dark-text); background:var(--dark-panel); border:1px solid var(--dark-border);
+  border-radius:8px; padding:8px 12px; backdrop-filter:blur(10px); transition:border-color .2s, color .2s;
+}
+.sbtn:hover{ border-color:oklch(0.84 0.15 152 / .5); color:var(--green-bright) }
+.sbtn:focus-visible{ outline:2px solid var(--green-bright); outline-offset:2px }
+.sbtn .st{ font-family:var(--font-mono); font-size:10px; color:var(--dark-muted); margin-left:6px }
+.hint{
+  position:fixed; right:18px; bottom:16px; z-index:20;
+  font-family:var(--font-mono); font-size:11px; letter-spacing:.06em; color:var(--dark-muted);
+  background:var(--dark-panel); border:1px solid var(--dark-border); border-radius:8px;
+  padding:8px 11px; backdrop-filter:blur(10px); max-width:40ch;
+}
+.legend{
+  position:fixed; right:18px; bottom:58px; z-index:20;
+  display:flex; flex-direction:column; gap:7px;
+  font-family:var(--font-mono); font-size:10.5px; letter-spacing:.04em; color:var(--dark-muted);
+  background:var(--dark-panel); border:1px solid var(--dark-border); border-radius:8px;
+  padding:9px 12px; backdrop-filter:blur(10px);
+}
+.legend i{ width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:7px; vertical-align:-1px }
+
+/* node inspector card (over the stage) */
+#card{
+  position:fixed; right:18px; top:60px; z-index:30;
+  width:min(380px, calc(100vw - var(--col-w) - 56px));
+  background:var(--paper); border-radius:14px; box-shadow:var(--shadow-card);
+  padding:20px 22px; opacity:0; visibility:hidden; transform:translateY(8px);
+  transition:opacity .3s var(--ease-out), transform .3s var(--ease-out), visibility 0s linear .3s;
+  max-height:calc(100vh - 130px); overflow:auto;
+}
+#card.on{ opacity:1; visibility:visible; transform:none; transition:opacity .3s var(--ease-out), transform .3s var(--ease-out) }
+#card h2{ font-size:20px; font-weight:800; letter-spacing:-.015em; margin:0 0 8px }
+#card p{ font-size:14px; line-height:1.6; color:var(--ink-2); margin:0 }
+#card .io{ margin-top:14px; border-top:1px dashed var(--line); padding-top:12px; display:grid; gap:8px }
+#card .io .row{ display:grid; grid-template-columns:110px 1fr; gap:10px; align-items:baseline }
+#card .io .k{ font-family:var(--font-mono); font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2) }
+#card .io .v{ font-size:13px; color:var(--ink); font-weight:600; line-height:1.45 }
+#card .close{
+  position:absolute; top:12px; right:12px; appearance:none; border:1px solid var(--line);
+  background:var(--paper); color:var(--ink-2); width:26px; height:26px; border-radius:8px;
+  cursor:pointer; font-size:13px; line-height:1;
+}
+#card .close:hover{ color:var(--ink); border-color:var(--ink-2) }
+
+/* ---------------- The article (left reading pane) ---------------- */
+#article{
+  position:relative; z-index:10; width:var(--col-w); min-height:100vh;
+  background:var(--paper);
+  box-shadow: 30px 0 80px -40px oklch(0 0 0 / .75);
+}
+.inner{ padding:0 clamp(26px, 4vw, 60px) }
+
+header.masthead{ padding-top:clamp(28px, 4vh, 48px); display:flex; align-items:center; gap:12px }
+.masthead .glyph{ width:32px; height:32px; flex:none }
+.masthead b{ display:block; font-weight:700; font-size:15px; letter-spacing:-.01em }
+.masthead span{ display:block; font-family:var(--font-mono); font-size:10px; letter-spacing:.12em; color:var(--ink-2); margin-top:2px }
+
+section.chap{ padding:clamp(48px, 9vh, 84px) 0 0; scroll-margin-top:20px }
+section.chap + section.chap{ border-top:0 }
+.kick{
+  display:inline-block; font-family:var(--font-mono); font-size:10.5px; font-weight:600;
+  letter-spacing:.13em; text-transform:uppercase; padding:5px 10px; border-radius:6px; margin:0 0 14px;
+}
+.kick.green{ color:var(--green-deep); background:oklch(0.46 0.115 152 / .1); border:1px solid oklch(0.46 0.115 152 / .3) }
+.kick.amber{ color:var(--amber-deep); background:oklch(0.5 0.105 70 / .1); border:1px solid oklch(0.5 0.105 70 / .3) }
+.kick.plain{ color:var(--ink-2); background:oklch(0.44 0.012 160 / .07); border:1px solid var(--line) }
+h1.display{ font-size:clamp(30px, 3.4vw, 44px); font-weight:800; letter-spacing:-.025em; line-height:1.04; margin:0 0 16px }
+h1.display em{ font-style:normal; color:var(--green-deep) }
+h2.sec{ font-size:clamp(23px, 2.4vw, 30px); font-weight:800; letter-spacing:-.02em; line-height:1.08; margin:0 0 12px }
+h2.sec em{ font-style:normal; color:var(--green-deep) }
+#article p{ font-size:16px; line-height:1.65; color:var(--ink-2); margin:0 0 14px; max-width:64ch }
+#article p strong{ color:var(--ink); font-weight:700 }
+#article p.big{ font-size:17.5px }
+.qmark{
+  display:inline-block; font-family:var(--font-mono); font-size:13.5px; font-weight:600;
+  color:var(--ink); background:var(--paper-dim); border:1px solid var(--line);
+  border-radius:10px; padding:9px 14px; margin:2px 0 14px;
+}
+.rulecall{
+  border:1px solid var(--line); border-radius:12px; background:var(--paper-dim);
+  padding:14px 17px; margin:18px 0 0; font-size:14.5px; line-height:1.6; color:var(--ink-2); max-width:64ch;
+}
+.rulecall b{ color:var(--green-deep); font-family:var(--font-mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase; display:block; margin-bottom:5px }
+
+.divider{ border:none; border-top:1px solid var(--line); margin:clamp(44px,8vh,72px) 0 0 }
+
+/* paper-context pills & buttons */
+.pick{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:6px 0 14px }
+.qbtn{
+  appearance:none; cursor:pointer; font:inherit; font-weight:600; font-size:12.5px;
+  font-family:var(--font-mono); white-space:nowrap;
+  color:var(--ink-2); background:var(--paper); border:1px solid var(--line);
+  border-radius:999px; padding:8px 14px; transition:.18s;
+}
+.qbtn:hover{ border-color:var(--green-deep); color:var(--green-deep) }
+.qbtn[aria-pressed="true"]{ background:oklch(0.46 0.115 152 / .09); border-color:var(--green-deep); color:var(--green-deep) }
+.qbtn:focus-visible{ outline:2px solid var(--green-deep); outline-offset:2px }
+.runbtn{
+  appearance:none; cursor:pointer; font:inherit; font-weight:700; font-size:13.5px;
+  color:#fff; background:var(--green-deep); border:1px solid transparent; border-radius:999px;
+  padding:10px 20px; transition:.2s; display:inline-flex; align-items:center; gap:8px; flex:none;
+}
+.runbtn:hover{ filter:brightness(1.15) }
+.runbtn:disabled{ opacity:.45; cursor:default; filter:none }
+.runbtn:focus-visible{ outline:2px solid var(--green-deep); outline-offset:2px }
+
+/* the one-pass mini card + agent transcript */
+.passcard{
+  border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:0 0 12px;
+  background:var(--paper);
+}
+.passcard .head{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:8px }
+.passcard .head h3{ margin:0; font-size:13.5px; font-weight:800 }
+.count{ font-family:var(--font-mono); font-size:10px; letter-spacing:.08em; color:var(--ink-2); text-transform:uppercase; white-space:nowrap }
+.transcript{
+  border:1px solid var(--line); border-radius:12px; background:var(--paper);
+  max-height:340px; overflow:auto; padding:13px 16px;
+}
+.transcript .head{
+  display:flex; justify-content:space-between; align-items:baseline; gap:10px;
+  position:sticky; top:-13px; z-index:2; background:var(--paper);
+  margin:-13px -16px 10px; padding:13px 16px 9px; border-bottom:1px solid var(--line);
+}
+.transcript .head h3{ margin:0; font-size:13.5px; font-weight:800; color:var(--green-deep) }
+.step{ display:flex; gap:9px; align-items:flex-start; margin:0 0 9px; animation:rise .35s var(--ease-out) both }
+@keyframes rise{ from{opacity:0; transform:translateY(7px)} to{opacity:1; transform:none} }
+.step .t{
+  font-family:var(--font-mono); font-size:9px; font-weight:600; letter-spacing:.09em; text-transform:uppercase;
+  border-radius:5px; padding:3px 7px; flex:none; margin-top:2px; min-width:52px; text-align:center;
+}
+.t.query{ background:var(--ink); color:#fff }
+.t.search,.t.read,.t.fetch{ background:oklch(0.46 0.115 152 / .12); color:var(--green-deep) }
+.t.think{ background:oklch(0.44 0.012 160 / .1); color:var(--ink-2) }
+.t.retr{ background:oklch(0.44 0.012 160 / .1); color:var(--ink-2) }
+.t.answer,.t.done{ background:oklch(0.5 0.105 70 / .14); color:var(--amber-deep) }
+.step .x{ font-size:13px; color:var(--ink-2); line-height:1.5 }
+.step .x code{ font-family:var(--font-mono); font-size:11px; background:oklch(0.46 0.115 152 / .08); border-radius:5px; padding:1px 6px; color:var(--green-deep) }
+.passband{
+  font-family:var(--font-mono); font-size:9.5px; font-weight:600; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--green-deep); border-top:1px dashed var(--line); padding-top:9px; margin:12px 0 9px;
+  animation:rise .35s var(--ease-out) both;
+}
+#sim-verdict{ margin-top:12px; display:none }
+#sim-verdict.on{ display:block; animation:rise .4s var(--ease-out) both }
+
+/* fan list (static text mirror of the 3D chips) */
+.fanlist{ font-family:var(--font-mono); font-size:12.5px; line-height:2; color:var(--green-deep); margin:0 0 14px }
+
+/* quiz */
+.qz{ border:1px solid var(--line); border-radius:14px; background:var(--paper); padding:20px 22px; margin-top:6px }
+.qz .prog{ font-family:var(--font-mono); font-size:10.5px; letter-spacing:.13em; text-transform:uppercase; color:var(--ink-2); margin:0 0 12px }
+.qz .scen{ font-size:16.5px; font-weight:600; line-height:1.5; color:var(--ink); margin:0 0 16px; max-width:58ch }
+.qz-btns{ display:flex; gap:10px; flex-wrap:wrap }
+.qz-btn{
+  appearance:none; cursor:pointer; font:inherit; font-weight:700; font-size:14.5px;
+  border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:11px;
+  padding:11px 22px; transition:.18s;
+}
+.qz-btn.yes:hover{ border-color:var(--amber-deep); background:oklch(0.5 0.105 70 / .07) }
+.qz-btn.no:hover{ border-color:var(--ink-2) }
+.qz-btn:disabled{ cursor:default; opacity:.5 }
+.qz-btn.right{ background:oklch(0.46 0.115 152 / .1); border-color:var(--green-deep); color:var(--green-deep); opacity:1 }
+.qz-btn.wrong{ background:var(--rose-soft); border-color:var(--rose-deep); color:var(--rose-deep); opacity:1 }
+.qz-fb{ margin-top:14px; border-radius:11px; padding:14px 16px; font-size:14px; line-height:1.55; animation:rise .3s var(--ease-out) both }
+.qz-fb.right{ background:oklch(0.46 0.115 152 / .09); color:var(--green-deep) }
+.qz-fb.wrong{ background:var(--rose-soft); color:var(--rose-deep) }
+.qz-fb b{ display:block; margin-bottom:4px }
+.qz-next{ margin-top:14px }
+.qz-score{ font-size:28px; font-weight:800; letter-spacing:-.02em; margin:0 0 10px }
+.qz-score em{ font-style:normal; color:var(--green-deep) }
+
+/* takeaway checklist */
+.takeaway{ display:grid; gap:12px; margin:18px 0 0 }
+.takeaway .row{ display:grid; grid-template-columns:28px 1fr; gap:12px; align-items:start }
+.takeaway .n{
+  font-family:var(--font-mono); font-size:11px; font-weight:700; color:var(--green-deep);
+  border:1px solid oklch(0.46 0.115 152 / .35); border-radius:7px; width:28px; height:28px;
+  display:grid; place-items:center; margin-top:1px;
+}
+.takeaway p{ margin:0 !important; font-size:14.5px !important }
+
+footer.colophon{ padding:clamp(44px,8vh,72px) 0 60px; color:var(--ink-2); font-size:13px; max-width:60ch }
+
+/* fallback diagram (static mode only) */
+#fallback-diagram{ display:none; margin:18px 0 0; background:var(--bg); border-radius:14px; padding:10px }
+#fallback-diagram svg{ display:block; width:100%; height:auto }
+
+/* ---------------- version tabs (switch the stage treatment) ---------------- */
+#tabs{
+  position:fixed; top:14px; z-index:22;
+  left:calc(var(--col-w) + (100vw - var(--col-w)) / 2); transform:translateX(-50%);
+  display:flex; align-items:center; gap:3px; padding:4px;
+  background:var(--dark-panel); border:1px solid var(--dark-border);
+  border-radius:999px; backdrop-filter:blur(12px);
+}
+#tabs .lbl{ font-family:var(--font-mono); font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--dark-muted); padding:0 8px 0 8px }
+#tabs button{
+  appearance:none; border:none; cursor:pointer; font:inherit; white-space:nowrap;
+  font-weight:600; font-size:12.5px; color:var(--dark-muted);
+  background:transparent; border-radius:999px; padding:8px 14px; transition:color .2s, background .2s;
+}
+#tabs button:hover{ color:#fff }
+#tabs button[aria-pressed="true"]{ background:oklch(0.84 0.15 152 / .16); color:var(--green-bright) }
+#tabs button:focus-visible{ outline:2px solid var(--green-bright); outline-offset:2px }
+
+/* ---------------- crisp HTML node labels (projected over the 3D) ---------------- */
+#labels{ position:fixed; inset:0; z-index:16; pointer-events:none }
+.nlabel{
+  position:absolute; left:0; top:0; will-change:transform;
+  display:flex; flex-direction:column; gap:1px;
+  padding:7px 12px 8px; border-radius:11px; white-space:nowrap;
+  background:oklch(0.15 0.016 160 / .92); border:1px solid oklch(0.98 0.01 150 / .2);
+  backdrop-filter:blur(6px); box-shadow:0 14px 36px -16px oklch(0 0 0 / .8);
+  opacity:0; transition:opacity .28s var(--ease-out);
+}
+.nlabel b{ font-weight:700; font-size:14px; letter-spacing:-.01em; color:#fff; line-height:1.1 }
+.nlabel i{ font-family:var(--font-mono); font-style:normal; font-size:10.5px; color:var(--dark-muted); line-height:1.25 }
+.nlabel.ai b{ color:var(--green-bright) }
+.nlabel.answer b{ color:#F5D998 }
+.nlabel::after{
+  content:''; position:absolute; left:50%; bottom:-6px; transform:translateX(-50%);
+  width:0; height:0; border:6px solid transparent; border-top-color:oklch(0.15 0.016 160 / .92);
+}
+
+/* ---------------- 2D diagram tab ---------------- */
+#svgstage{
+  position:fixed; top:0; right:0; bottom:0; left:var(--col-w); z-index:6;
+  display:none; place-items:center; padding:clamp(20px,4vw,64px); background:var(--bg);
+}
+#svgstage svg{ width:100%; height:auto; max-height:100%; max-width:840px }
+#svgstage svg text{ font-family:var(--font-mono) }
+#svgstage svg .title{ font-family:var(--font-display); font-weight:800 }
+#svgstage .line-sys, #svgstage .loop-sys, #svgstage .halo, #svgstage .fan-hint{ transition:opacity .45s var(--ease-out) }
+svg[data-scene="loop"]   .line-sys{ opacity:.24 }
+svg[data-scene="fanout"] .line-sys,
+svg[data-scene="fetch"]  .line-sys,
+svg[data-scene="cite"]   .line-sys{ opacity:.3 }
+svg[data-scene="ask"]    .line-sys,
+svg[data-scene="ask"]    .loop-sys{ opacity:.5 }
+.halo{ opacity:0 }
+svg[data-scene="ask"]      #halo-query,
+svg[data-scene="fanout"]   #halo-search,
+svg[data-scene="fetch"]    #halo-read,
+svg[data-scene="cite"]     #halo-answer,
+svg[data-scene="contrast"] #halo-retrieve{ opacity:1 }
+.fan-hint{ opacity:0 }
+svg[data-scene="fanout"] .fan-hint{ opacity:1 }
+
+/* ---------------- handoff note ---------------- */
+#handoff-btn{
+  position:fixed; left:14px; bottom:14px; z-index:55;
+  appearance:none; cursor:pointer; font:inherit; font-weight:700; font-size:12.5px;
+  color:var(--ink); background:var(--paper); border:1px solid var(--line);
+  border-radius:999px; padding:9px 15px; box-shadow:var(--shadow-card);
+}
+#handoff-btn:hover{ border-color:var(--green-deep); color:var(--green-deep) }
+#handoff{
+  position:fixed; inset:0; z-index:70; display:none; place-items:center; padding:20px;
+  background:oklch(0.08 0.01 160 / .6); backdrop-filter:blur(3px);
+}
+#handoff.on{ display:grid }
+#handoff .panel{
+  background:var(--paper); color:var(--ink); border-radius:16px; box-shadow:var(--shadow-card);
+  max-width:500px; width:100%; max-height:86vh; overflow:auto; padding:26px 28px;
+}
+#handoff h2{ font-size:22px; font-weight:800; letter-spacing:-.015em; margin:0 0 6px }
+#handoff .from{ font-family:var(--font-mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); margin:0 0 14px }
+#handoff p{ font-size:14.5px; line-height:1.6; color:var(--ink-2); margin:0 0 12px }
+#handoff p strong{ color:var(--ink) }
+#handoff h3{ font-size:12px; font-family:var(--font-mono); letter-spacing:.1em; text-transform:uppercase; color:var(--green-deep); margin:18px 0 8px }
+#handoff ul{ margin:0 0 8px; padding:0; list-style:none; display:grid; gap:9px }
+#handoff li{ font-size:14px; line-height:1.5; color:var(--ink-2); padding-left:16px; position:relative }
+#handoff li::before{ content:'›'; position:absolute; left:0; color:var(--green-deep); font-weight:700 }
+#handoff li b{ color:var(--ink) }
+#handoff .x{ appearance:none; cursor:pointer; margin-top:10px; border:none; background:var(--green-deep); color:#fff; font:inherit; font-weight:700; font-size:13.5px; border-radius:999px; padding:10px 22px }
+
+/* ---------------- a11y ---------------- */
+.skip{
+  position:fixed; left:12px; top:-64px; z-index:60;
+  background:var(--paper); color:var(--ink); border-radius:8px; padding:10px 14px;
+  font-weight:700; text-decoration:none; transition:top .2s; border:1px solid var(--line);
+}
+.skip:focus{ top:12px }
+
+/* ---------------- Static / reduced fallback ---------------- */
+body.static-mode #stage, body.static-mode .stagebtns, body.static-mode .hint,
+body.static-mode .legend, body.static-mode #card, body.static-mode #loading,
+body.static-mode #tabs, body.static-mode #svgstage, body.static-mode #labels{ display:none !important }
+body.static-mode #article{ width:min(760px, 100vw); margin:0 auto; box-shadow:none }
+body.static-mode #fallback-diagram{ display:block }
+
+/* ---------------- Responsive ---------------- */
+@media (max-width:900px){
+  :root{ --col-w:100vw }
+  #stage{ position:fixed; inset:0 0 auto 0; height:42vh; z-index:15; box-shadow:0 20px 50px -20px oklch(0 0 0/.8) }
+  #stage::after{ background:radial-gradient(120% 100% at 50% 30%, transparent 55%, oklch(0.07 0.01 160 / .5) 100%) }
+  #article{ margin-top:42vh; width:100vw; box-shadow:none }
+  #loading{ width:100vw; height:42vh }
+  .stagebtns{ display:none }
+  .hint,.legend{ display:none !important }
+  #card{ top:10px; left:10px; right:10px; width:auto; max-height:calc(42vh - 20px) }
+  .transcript{ max-height:300px }
+  #tabs{ left:50%; top:8px; gap:2px; padding:3px }
+  #tabs .lbl{ display:none }
+  #tabs button{ padding:7px 12px; font-size:12px }
+  #svgstage{ inset:0 0 auto 0; height:42vh; padding:12px }
+  #handoff-btn{ left:10px; bottom:10px; font-size:12px; padding:8px 13px }
+}
+@media (prefers-reduced-motion: reduce){
+  *{ animation-duration:.01ms !important; transition-duration:.01ms !important }
+  html{ scroll-behavior:auto }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#article" id="skip">Skip the 3D model — plain article</a>
+<div id="rail"><i id="railfill"></i></div>
+
+<div id="stage" role="img" aria-label="A live 3D model: a question node and an answer node connected two ways — a plain straight line through a single retrieval, and a glowing loop of search, read, and decide. It reacts as you scroll the article."></div>
+<div id="loading">STARTING THE MODEL…</div>
+
+<div class="stagebtns" id="stagebtns">
+  <button class="sbtn" id="btn-reset">Reset view</button>
+  <button class="sbtn" id="btn-motion" aria-pressed="true">Motion<span class="st" id="motion-state">on</span></button>
+</div>
+<div class="legend" id="legend" aria-hidden="true">
+  <span><i style="background:#2FC875"></i>the judgment loop</span>
+  <span><i style="background:#8FA096"></i>the single pass</span>
+  <span><i style="background:#E9B44C"></i>the answer &amp; citations</span>
+</div>
+<div class="hint" id="hint" aria-hidden="true">Drag to orbit · scroll to zoom · click a node for its story</div>
+
+<!-- version switcher: three treatments of the same model -->
+<div id="tabs" role="group" aria-label="Diagram view">
+  <span class="lbl">View</span>
+  <button data-mode="3d-bold" aria-pressed="true">3D · Bold</button>
+  <button data-mode="3d-full" aria-pressed="false">3D · Full</button>
+  <button data-mode="2d" aria-pressed="false">2D · Flat</button>
+</div>
+
+<!-- crisp HTML labels, projected over the 3D nodes -->
+<div id="labels" aria-hidden="true"></div>
+
+<!-- 2D flat diagram (shown by the 2D tab) -->
+<div id="svgstage" aria-hidden="true">
+  <svg id="svg-diagram" data-scene="ask" viewBox="0 0 900 600" role="img" aria-label="Flat diagram: a question connects to an answer two ways — a straight single pass through one retrieval, and a judgment loop of search, read, and decide.">
+    <defs>
+      <marker id="ar-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2FC875"/></marker>
+      <marker id="ar-y" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#E9B44C"/></marker>
+      <marker id="ar-x" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8FA096"/></marker>
+    </defs>
+
+    <!-- halos (highlight the node the current section is about) -->
+    <circle class="halo" id="halo-query"    cx="110" cy="330" r="60" fill="none" stroke="#F2F5F0" stroke-width="2.5"/>
+    <circle class="halo" id="halo-search"   cx="290" cy="175" r="56" fill="none" stroke="#2FC875" stroke-width="2.5"/>
+    <circle class="halo" id="halo-read"     cx="450" cy="90"  r="56" fill="none" stroke="#2FC875" stroke-width="2.5"/>
+    <circle class="halo" id="halo-answer"   cx="790" cy="330" r="60" fill="none" stroke="#E9B44C" stroke-width="2.5"/>
+    <circle class="halo" id="halo-retrieve" cx="450" cy="470" r="50" fill="none" stroke="#8FA096" stroke-width="2.5"/>
+
+    <!-- single pass (gray) -->
+    <g class="line-sys">
+      <path d="M150 362 L 416 456" fill="none" stroke="#5C6A62" stroke-width="5"/>
+      <path d="M484 456 L 748 364" fill="none" stroke="#5C6A62" stroke-width="5" marker-end="url(#ar-x)"/>
+      <circle cx="450" cy="470" r="34" fill="#141D18" stroke="#8FA096" stroke-width="3"/>
+      <text x="450" y="475" text-anchor="middle" font-size="15" font-weight="700" fill="#B9C6BE">1×</text>
+      <text class="title" x="450" y="524" text-anchor="middle" font-size="17" fill="#C7D2CB">RETRIEVE ONCE</text>
+      <text x="450" y="544" text-anchor="middle" font-size="12.5" fill="#8FA096">no loop · AI Overview</text>
+    </g>
+
+    <!-- judgment loop (green) -->
+    <g class="loop-sys">
+      <path d="M150 300 L 252 205" fill="none" stroke="#2FC875" stroke-width="4" marker-end="url(#ar-g)"/>
+      <path d="M332 148 L 410 106" fill="none" stroke="#2FC875" stroke-width="4" marker-end="url(#ar-g)"/>
+      <path d="M490 106 L 568 148" fill="none" stroke="#2FC875" stroke-width="4" marker-end="url(#ar-g)"/>
+      <path d="M648 205 L 750 300" fill="none" stroke="#2FC875" stroke-width="4" marker-end="url(#ar-y)"/>
+      <path d="M600 214 Q 450 286 300 214" fill="none" stroke="#2FC875" stroke-width="3" stroke-dasharray="8 7" marker-end="url(#ar-g)"/>
+      <text x="450" y="300" text-anchor="middle" font-size="12.5" fill="#7FEBAF">↻ loop until “enough”</text>
+
+      <circle cx="290" cy="175" r="42" fill="#10241A" stroke="#2FC875" stroke-width="3"/>
+      <circle cx="450" cy="90"  r="42" fill="#10241A" stroke="#2FC875" stroke-width="3"/>
+      <circle cx="610" cy="175" r="42" fill="#10241A" stroke="#2FC875" stroke-width="3"/>
+
+      <text class="title" x="290" y="243" text-anchor="middle" font-size="17" fill="#7FEBAF">SEARCH</text>
+      <text x="290" y="263" text-anchor="middle" font-size="12" fill="#8FB5A0">writes its own queries</text>
+      <text class="fan-hint" x="250" y="345" text-anchor="middle" font-size="12" fill="#7FEBAF">+ 7 more it wrote itself</text>
+
+      <text class="title" x="450" y="46" text-anchor="middle" font-size="17" fill="#7FEBAF">READ</text>
+      <text x="450" y="26" text-anchor="middle" font-size="12" fill="#8FB5A0">opens full pages</text>
+
+      <text class="title" x="610" y="243" text-anchor="middle" font-size="17" fill="#7FEBAF">DECIDE</text>
+      <text x="610" y="263" text-anchor="middle" font-size="12" fill="#8FB5A0">enough? loop or exit</text>
+    </g>
+
+    <!-- shared: query + answer -->
+    <circle cx="110" cy="330" r="46" fill="#F2F5F0"/>
+    <text class="title" x="110" y="405" text-anchor="middle" font-size="17" fill="#EDF2EC">QUERY</text>
+    <text x="110" y="425" text-anchor="middle" font-size="12" fill="#8FA096">the question</text>
+
+    <circle cx="790" cy="330" r="46" fill="#E9B44C"/>
+    <text class="title" x="790" y="405" text-anchor="middle" font-size="17" fill="#F5D998">ANSWER</text>
+    <text x="790" y="425" text-anchor="middle" font-size="12" fill="#B99A52">written + cited</text>
+  </svg>
+</div>
+
+<!-- teammate handoff -->
+<button id="handoff-btn">✎ Note for the team</button>
+<div id="handoff" role="dialog" aria-modal="true" aria-label="Handoff note">
+  <div class="panel">
+    <h2>Three looks — pick one and finish it.</h2>
+    <p class="from">Note from Gabe · internal handoff</p>
+    <p>Same article, <strong>three versions of the diagram</strong> on the right. Switch with the <strong>View</strong> tabs at the top of the model. Whichever reads best, keep it and delete the other two.</p>
+    <h3>The three</h3>
+    <ul>
+      <li><b>3D · Bold</b> — the live model, but it only labels the 2–3 nodes the section you’re reading is about. Calmest, most focused.</li>
+      <li><b>3D · Full</b> — same model with every node labelled at once. Shows the whole machine.</li>
+      <li><b>2D · Flat</b> — a plain schematic, no 3D. Maximum legibility, least spectacle.</li>
+    </ul>
+    <h3>What’s still rough</h3>
+    <ul>
+      <li>Copy is mine — <b>sanity-check the SEO claims</b> and swap in real client examples/numbers.</li>
+      <li>The <b>2D diagram’s motion is minimal</b> — polish it or cut it depending on which we keep.</li>
+      <li><b>Mobile spacing</b> needs a pass (tabs + controls get tight on phones).</li>
+      <li>Once we pick, <b>delete the other two treatments</b> and the View tabs.</li>
+      <li>Needs internet on load (three.js + fonts are on a CDN).</li>
+    </ul>
+    <button class="x" id="handoff-close">Got it</button>
+  </div>
+</div>
+
+<aside id="card" aria-live="polite">
+  <button class="close" id="card-close" aria-label="Close detail card">✕</button>
+  <div id="card-body"></div>
+</aside>
+
+<!-- ================= THE ARTICLE ================= -->
+<main id="article">
+  <div class="inner">
+
+    <header class="masthead">
+      <svg class="glyph" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="oklch(0.10 0.012 160)"/><circle cx="16" cy="16" r="8.5" fill="none" stroke="oklch(0.70 0.15 152)" stroke-width="2.6"/><circle cx="24.2" cy="11.5" r="3.1" fill="oklch(0.80 0.13 80)"/></svg>
+      <div><b>How AI answers get made</b><span>TEAM EXPLAINER</span></div>
+    </header>
+
+    <!-- 1 · THE ASK -->
+    <section class="chap" id="s1" data-scene="ask">
+      <span class="kick amber">Where this starts</span>
+      <h1 class="display">Your client’s next customer just asked an AI.</h1>
+      <p class="big">Somewhere right now, a prospect isn’t googling. They’re asking ChatGPT, or Google’s AI Mode, a question like:</p>
+      <span class="qmark">“coolsculpting vs lipo — what does it actually cost?”</span>
+      <p>What happens in the next thirty seconds decides whether your client is part of the answer. This page shows you exactly what happens — <span data-static="the diagram below is the whole picture, and the rest of the page walks through it.">the model of it is running on the right, and it will follow along as you read.</span></p>
+      <div id="fallback-diagram" role="img" aria-label="Diagram: a question connects to an answer two ways — a straight line through one retrieval, and a loop of search, read, and decide.">
+        <svg viewBox="0 0 760 340">
+          <defs>
+            <marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#6E7D75"/></marker>
+            <marker id="ahg" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#2FC875"/></marker>
+          </defs>
+          <path d="M120 250 C 240 290, 520 290, 640 250" fill="none" stroke="#46534C" stroke-width="2.5" marker-end="url(#ah)"/>
+          <circle cx="380" cy="279" r="26" fill="#141D18" stroke="#6E7D75" stroke-width="2"/>
+          <text x="380" y="284" text-anchor="middle" font-family="Spline Sans Mono,monospace" font-size="11" fill="#AEB9B2">1×</text>
+          <text x="380" y="326" text-anchor="middle" font-family="Spline Sans Mono,monospace" font-size="12" fill="#AEB9B2">RETRIEVE ONCE — NO LOOP</text>
+          <circle cx="380" cy="120" r="72" fill="none" stroke="#2FC875" stroke-width="2.5"/>
+          <path d="M330 68 A 72 72 0 0 1 430 68" fill="none" stroke="#2FC875" stroke-width="2.5" marker-end="url(#ahg)"/>
+          <circle cx="308" cy="120" r="30" fill="#10241A" stroke="#2FC875" stroke-width="2"/>
+          <text x="308" y="125" text-anchor="middle" font-family="Spline Sans Mono,monospace" font-size="10.5" fill="#7FEBAF">SEARCH</text>
+          <circle cx="380" cy="48" r="30" fill="#10241A" stroke="#2FC875" stroke-width="2"/>
+          <text x="380" y="53" text-anchor="middle" font-family="Spline Sans Mono,monospace" font-size="10.5" fill="#7FEBAF">READ</text>
+          <circle cx="452" cy="120" r="30" fill="#10241A" stroke="#2FC875" stroke-width="2"/>
+          <text x="452" y="125" text-anchor="middle" font-family="Spline Sans Mono,monospace" font-size="10.5" fill="#7FEBAF">DECIDE</text>
+          <path d="M120 250 C 170 200, 220 160, 278 130" fill="none" stroke="#2FC875" stroke-width="2" marker-end="url(#ahg)"/>
+          <path d="M482 130 C 540 160, 590 200, 640 250" fill="none" stroke="#2FC875" stroke-width="2" marker-end="url(#ahg)"/>
+          <circle cx="120" cy="250" r="34" fill="#F2F5F0"/>
+          <text x="120" y="255" text-anchor="middle" font-family="Spline Sans Mono,monospace" font-size="10.5" fill="#1B221F">QUERY</text>
+          <circle cx="640" cy="250" r="34" fill="#E9B44C"/>
+          <text x="640" y="255" text-anchor="middle" font-family="Spline Sans Mono,monospace" font-size="10.5" fill="#3A2B08">ANSWER</text>
+          <text x="380" y="215" text-anchor="middle" font-family="Spline Sans Mono,monospace" font-size="12" fill="#7FEBAF">LOOP UNTIL “ENOUGH” — THE JUDGMENT LOOP</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- 2 · THE LOOP -->
+    <section class="chap" id="s2" data-scene="loop">
+      <span class="kick green">The mechanism, minus the jargon</span>
+      <h2 class="sec">The model checks its own answer.</h2>
+      <p class="big">Here is the whole thing in one sentence: <strong>the model drafts an answer, judges whether it’s good enough — and if it isn’t, it goes again, using tools.</strong></p>
+      <p>The tools are simple. It can <strong>search</strong> — running queries it writes itself, not the words the customer typed. It can <strong>read</strong> — opening a page the way a person opens a tab, the full page, not a snippet. And after each step it hits the judgment call again: <strong>do I have enough to answer this well?</strong> Not enough → around the loop again. Enough → stop and write.</p>
+      <p><span data-static="In the diagram: the green ring is that loop — search, read, decide, repeat — and Decide is the exit that releases the answer when it’s satisfied.">On the right: the green ring is that loop. Search, read, decide, repeat. The little cards riding it are passes through the loop — watch <em>Decide</em> release one to the answer when it’s satisfied.</span></p>
+      <p>An AI that works this way — judgment plus tools, repeated — is called an <strong>agent</strong>. That’s the entire vocabulary lesson: “agentic search” just means the agent’s tools happen to be search and read. Everything about how our clients get found follows from this loop.</p>
+    </section>
+
+    <!-- 3 · THE CONTRAST -->
+    <section class="chap" id="s3" data-scene="contrast">
+      <span class="kick plain">One distinction worth knowing</span>
+      <h2 class="sec">Sometimes there is no loop at all.</h2>
+      <p>Google’s <strong>AI Overview</strong> — the blurb above the map pack — doesn’t loop. It retrieves once for the query typed, summarizes snippets from the top results, and stops. It never looks at what came back and decides to go again. That’s the gray straight line that just appeared in the model: one pass through one retrieval.</p>
+      <p>Assistants — ChatGPT with search, Claude, Gemini, Google’s AI Mode — run the loop. Same question, very different machinery. Watch both handle a real one:</p>
+      <div class="pick" id="run-pick"></div>
+      <div class="passcard">
+        <div class="head"><h3>The single pass (AI Overview)</h3><span class="count" id="ai-count">0 retrievals</span></div>
+        <div id="ai-body"><p style="font-size:13px; margin:0">Press <strong>Run both</strong> and this side finishes almost immediately.</p></div>
+      </div>
+      <div class="transcript" id="ag-panel">
+        <div class="head"><h3>The loop (an agent)</h3><span class="count" id="ag-count">0 tool calls</span></div>
+        <div id="ag-body"><p style="font-size:13px; margin:0">The agent’s steps stream in here while the loop lights up on the right.</p></div>
+      </div>
+      <div id="sim-verdict"></div>
+      <div class="rulecall"><b>The line to remember</b>In a single pass, your <strong>snippet</strong> gets summarized. In the loop, your <strong>page</strong> gets opened, read, judged — and maybe cited. The next three sections are what that changes.</div>
+    </section>
+
+    <hr class="divider" />
+
+    <!-- 4 · FAN-OUT -->
+    <section class="chap" id="s4" data-scene="fanout">
+      <span class="kick green">Consequence № 1</span>
+      <h2 class="sec">One question becomes <em>many queries.</em></h2>
+      <p>The agent doesn’t search the customer’s words once. Give it one seed question and it writes its own — follow-ups, comparisons, checks. <span data-static="Pick a seed and look at the list of queries it generates.">Pick a seed and watch them fan out into orbit on the right.</span> <strong>Nobody typed any of those.</strong></p>
+      <div class="pick" id="seo-pick"></div>
+      <div class="fanlist" id="fanlist" hidden></div>
+      <p>This is why targeting the seed phrase alone misses most of the doors into the answer. A page that also resolves the sub-questions — costs, comparisons, “is it worth it,” downtime, candidacy — gets several entry points into the loop instead of one.</p>
+      <div class="rulecall"><b>Rule 1 · Cover the fan-out</b>Write for the questions the agent will generate, not just the one the customer typed. One thorough page can catch five of those eight queries.</div>
+    </section>
+
+    <!-- 5 · FETCH -->
+    <section class="chap" id="s5" data-scene="fetch">
+      <span class="kick green">Consequence № 2</span>
+      <h2 class="sec">Your page gets opened — or it doesn’t.</h2>
+      <p>In the loop, ranking only earns you an <strong>attempt</strong>. The agent fetches the page like a person opening a tab — and it has no patience. If the page loads slowly, throws a popup wall, or keeps its content locked behind scripts, the fetch fails. The agent doesn’t retry, doesn’t squint, doesn’t fill in an email. <strong>The page simply does not exist for this answer</strong> — no matter how well it ranks.</p>
+      <p data-static-hide>On the right: two pages arriving at the <em>Read</em> node. One opens clean and enters the loop. The other never makes it in.</p>
+      <div class="rulecall"><b>Rule 2 · Be fetchable</b>Fast loads, content in the HTML, no gates in front of the substance. “Fetchable” beats “ranked” inside the loop.</div>
+    </section>
+
+    <!-- 6 · CITATION -->
+    <section class="chap" id="s6" data-scene="cite">
+      <span class="kick amber">Consequence № 3</span>
+      <h2 class="sec">One source gets the citation.</h2>
+      <p>When <em>Decide</em> says “enough,” the agent writes — and it cites the few pages it actually used. It cross-checked them against each other on the way, so the winners look the same every time: <strong>real numbers, visible dates, named credentials, facts that agree with other sources.</strong></p>
+      <p>A med spa page that says “minimal downtime!” loses to the competitor that published a day-by-day aftercare timeline. A “call for a quote” pricing page is invisible next to an installer with a dated cost-per-watt table. <span data-static-hide>Watch the candidates by the answer node: one brightens, the others fade.</span></p>
+      <p>A citation drives fewer visits than a #1 blue link used to. But the person who clicks one arrived <strong>from inside the answer</strong> — they’re much closer to buying. Fewer visits, far higher intent.</p>
+      <div class="rulecall"><b>Rule 3 · Be citable</b>Publish the specific, dated, verifiable version of every claim. Be the page the agent quotes, not the one it discards.</div>
+    </section>
+
+    <hr class="divider" />
+
+    <!-- 7 · THE DRILL -->
+    <section class="chap" id="s7" data-scene="drill">
+      <span class="kick amber">The drill</span>
+      <h2 class="sec">Would the agent cite this page?</h2>
+      <p>Four real-shaped scenarios. Same test every time: <strong>can the agent open it, and would it survive a cross-check?</strong></p>
+      <div class="qz" id="qz"><div id="quiz-body"></div></div>
+
+      <div class="takeaway" id="takeaway">
+        <div class="row"><span class="n">1</span><p><strong>Cover the fan-out.</strong> Answer the sub-questions the agent writes, not just the seed phrase.</p></div>
+        <div class="row"><span class="n">2</span><p><strong>Be fetchable.</strong> Fast, no gates, content in the HTML — ranking only earns the attempt.</p></div>
+        <div class="row"><span class="n">3</span><p><strong>Be citable.</strong> Specific, dated, verifiable claims survive the cross-check and get quoted.</p></div>
+      </div>
+
+      <footer class="colophon">
+        Built as a team explainer for an SEO agency. The 3D model on the right is one picture of the whole idea: a question and an answer, connected by a straight line (one retrieval, no judgment) and by a loop (search → read → decide, until the agent is satisfied). “AI search” is the umbrella term; “agentic search” is the loop. What matters for our work is the loop’s three consequences — fan-out, fetchability, citations.
+      </footer>
+    </section>
+
+  </div>
+</main>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+/* =====================================================================
+   HOW AI ANSWERS GET MADE — article + live model.
+   The article on the left is the story; the fixed 3D stage on the right
+   is one diagram (the line and the loop) that reacts to scroll position.
+   ===================================================================== */
+
+const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const COL = {
+  bg:0x0B1210, grid:0x27392E, gridSoft:0x19261F,
+  green:0x2FC875, greenLite:0x7FEBAF, gray:0x6E7D75,
+  amber:0xE9B44C, paper:0xF2F5F0, rose:0xC9604E
+};
+
+/* ---------------- node stories (click a node) ---------------- */
+const NODES = {
+  query:{
+    kind:'io', title:'The question', sub:'where both paths start',
+    plain:'A person asks something. What happens next is the entire difference: one system takes the short straight road, the other enters the loop.',
+    io:[['goes to','the line (one pass) or the loop (an agent)']]
+  },
+  retrieve:{
+    kind:'plain', title:'One retrieval', sub:'the single pass · no judgment',
+    plain:'Everything AI Overview does between question and answer: one lookup for the typed query, snippets from top results, a summary. It never looks at what came back and decides to go again.',
+    io:[['reads','snippets of the top results'],['never does','a second pass']]
+  },
+  search:{
+    kind:'ai', title:'Search', sub:'the agent writes its own queries',
+    plain:'Not the customer’s words — its own. Thin results? It rewrites and goes again. Every reformulation is another door a well-built page can be found through.',
+    io:[['tool','a search engine'],['chooses','its own query wording, every pass']]
+  },
+  read:{
+    kind:'ai', title:'Read', sub:'full pages, no patience',
+    plain:'The agent opens pages like tabs and reads the whole thing. Slow, gated, or script-locked pages fail the fetch and simply don’t exist for the answer — however well they rank.',
+    io:[['tool','a web fetcher'],['fails on','slow, blocked, or JS-locked pages']]
+  },
+  decide:{
+    kind:'ai', title:'Decide', sub:'the judgment call',
+    plain:'After every step: “do I have enough to answer well?” No → around again. Yes → exit and write. This judgment is what the word “agent” means.',
+    io:[['if no','back around the loop'],['if yes','exit — write and cite']]
+  },
+  answer:{
+    kind:'answer', title:'The answer', sub:'with citations',
+    plain:'Prose, not links — backed by the few pages the agent actually opened and cross-checked. If your client is one of the citations, that click is worth many ordinary visits.',
+    io:[['from the line','a summary of snippets'],['from the loop','a researched, cited answer']]
+  }
+};
+
+/* ---------------- simulator (section 3) ---------------- */
+const SIMS = [
+  { label:'coolsculpting vs lipo cost',
+    ai:[
+      {tag:'retr',  text:'One retrieval — snippets from the top results for the exact phrase.'},
+      {tag:'answer',text:'“CoolSculpting typically costs less per session; lipo costs more but is one procedure.” Broadly right, thin on specifics — and done.'}
+    ],
+    ag:[
+      {tag:'think', text:'Plans: “Cost depends on area, sessions, and fees. I need current numbers — and to check how each is quoted.”'},
+      {pass:1},
+      {tag:'search',text:'Runs <code>coolsculpting cost per session 2026</code>'},
+      {tag:'read',  text:'$600–$1,200 per applicator — but most patients need 2–4 sessions.'},
+      {pass:2},
+      {tag:'search',text:'Reformulates: <code>liposuction total cost surgeon anesthesia facility fees</code>'},
+      {tag:'fetch', text:'Opens a practice’s pricing page — lipo is quoted as a total ($4k–$8k), facility and anesthesia included.'},
+      {tag:'think', text:'Spots the trap: the two procedures are priced in different units. “Per session” vs “total” would mislead.'},
+      {pass:3},
+      {tag:'search',text:'Runs <code>coolsculpting total cost full treatment plan</code>'},
+      {tag:'read',  text:'Cross-checks three sources — full plans often land at $2k–$4k+, closer to lipo than session pricing suggests.'},
+      {tag:'answer',text:'Writes a total-vs-total comparison — and cites the pages it actually opened.'}
+    ],
+    verdict:'<div class="rulecall"><b>What just happened</b>The single pass repeated the snippet answer. The agent noticed on its own that the procedures are priced in different units and fixed the comparison — and the page it cited was the one with transparent, structured pricing.</div>' },
+  { label:'are solar panels worth it in NJ',
+    ai:[
+      {tag:'retr',  text:'One retrieval — snippets from a few “solar in NJ” roundups.'},
+      {tag:'answer',text:'“Yes — NJ has strong incentives and high electricity rates.” It can’t tell whether those incentives are still current.'}
+    ],
+    ag:[
+      {tag:'think', text:'Plans: “Worth it = payback period. Incentives, rates, and install costs all change — verify each.”'},
+      {pass:1},
+      {tag:'search',text:'Runs <code>NJ solar incentive program current status</code>'},
+      {tag:'read',  text:'Old articles conflict with new ones — the program changed since most roundups were written.'},
+      {tag:'think', text:'Conflict detected. Trust the state program page over blogs; check dates on everything else.'},
+      {pass:2},
+      {tag:'fetch', text:'Opens the official program page for current registration rules and rates.'},
+      {tag:'search',text:'Reformulates: <code>average electricity rate NJ per kWh 2026</code>'},
+      {pass:3},
+      {tag:'search',text:'Runs <code>solar installation cost per watt NJ after tax credit</code>'},
+      {tag:'read',  text:'Pulls costs from two installers with published pricing; computes a rough payback window.'},
+      {tag:'answer',text:'Answers with a payback estimate and today’s incentive status — citing the program page and the installers it could actually read.'}
+    ],
+    verdict:'<div class="rulecall"><b>What just happened</b>Freshness won. The agent noticed sources disagreed, ranked the official page above roundups, and rebuilt the answer from current inputs. Installers with published, dated pricing got cited; “call for a quote” pages were invisible.</div>' },
+  { label:'does morpheus8 hurt · downtime',
+    ai:[
+      {tag:'retr',  text:'One retrieval — snippets from a couple of med-spa blog posts.'},
+      {tag:'answer',text:'“Discomfort is minimal with numbing; downtime is 1–3 days.” Two questions, one skim.'}
+    ],
+    ag:[
+      {tag:'think', text:'Plans: “Two separate questions — pain and downtime. Split them.”'},
+      {pass:1},
+      {tag:'search',text:'Runs <code>morpheus8 pain level with numbing patient experience</code>'},
+      {tag:'read',  text:'Provider pages say “mild discomfort”; patient threads say deep settings near the jawline sting. Notes the gap.'},
+      {pass:2},
+      {tag:'search',text:'Reformulates: <code>morpheus8 downtime day by day timeline</code>'},
+      {tag:'fetch', text:'Opens a practice’s aftercare page: redness 24–48h, micro-marks to day 5, makeup after day 2.'},
+      {pass:3},
+      {tag:'search',text:'Chases a thread it noticed: <code>morpheus8 settings darker skin types</code>'},
+      {tag:'read',  text:'Settings are adjusted for darker skin tones — which changes both discomfort and recovery guidance.'},
+      {tag:'answer',text:'Answers each question separately, separates provider claims from patient reports — cites the day-by-day aftercare page.'}
+    ],
+    verdict:'<div class="rulecall"><b>What just happened</b>The page with the real day-by-day timeline got the citation — not the ones saying “minimal downtime!”. And the agent chased a thread nobody asked about (skin-type settings) because the results surfaced it.</div>' }
+];
+
+/* ---------------- fan-out seeds (section 4) ---------------- */
+const FANS = [
+  { seed:'coolsculpting vs lipo cost', qs:['coolsculpting cost per session 2026','liposuction total cost with surgeon fees','how many coolsculpting sessions for stomach','coolsculpting vs lipo results permanence','coolsculpting total treatment plan cost','is coolsculpting worth it vs surgery','lipo financing average monthly','non surgical fat reduction alternatives'] },
+  { seed:'are solar panels worth it in NJ', qs:['NJ solar incentive program current status','average electricity rate NJ per kWh','solar installation cost per watt NJ','federal solar tax credit rules','solar payback period New Jersey','net metering NJ how it works','best solar installers south jersey','do solar panels increase home value'] },
+  { seed:'does morpheus8 hurt', qs:['morpheus8 pain level with numbing cream','morpheus8 vs microneedling discomfort','morpheus8 downtime day by day','morpheus8 settings darker skin types','morpheus8 aftercare timeline','how many morpheus8 sessions needed','morpheus8 patient experience jawline','rf microneedling side effects'] }
+];
+
+/* ---------------- quiz: would the agent cite it? (section 7) ---------------- */
+const QUIZ = [
+  { s:'A med spa’s Morpheus8 page: “Virtually painless! Little to no downtime! Call today to learn more.” No numbers, no dates, no specifics.',
+    a:false,
+    w:'Nothing on it survives a cross-check — there’s no number, date, or claim to verify. The agent quotes the competitor with the day-by-day timeline instead.',
+    r:'Right — there’s nothing quotable. No numbers, no dates, nothing to cross-check. The competitor with a real aftercare timeline gets the citation.' },
+  { s:'A solar installer publishes a cost-per-watt pricing table updated March 2026, current NJ incentive rules, and a worked payback example.',
+    a:true,
+    w:'This is exactly what wins: specific, dated, verifiable numbers the agent can quote and cross-check. It gets cited.',
+    r:'Right — specific, dated, verifiable. This is the page the agent quotes, and the “call for a quote” competitors never even enter the answer.' },
+  { s:'A surgeon’s pricing page ranks #2 for the seed phrase — but the content loads behind an email-signup overlay and won’t render without JavaScript.',
+    a:false,
+    w:'Rank only earns the attempt. The fetch hits the gate, fails, and the page doesn’t exist for this answer — Rule 2.',
+    r:'Right — the fetch fails at the gate. Ranking earned the attempt; the popup wall wasted it. Fetchable beats ranked inside the loop.' },
+  { s:'A blog post ranks #1 for “coolsculpting vs lipo cost.” Last updated 2022, it quotes per-session prices only — and three newer sources quote full-treatment totals that disagree with it.',
+    a:false,
+    w:'The cross-check kills it: it disagrees with newer sources and prices in the wrong unit. The agent discards it despite the #1 rank.',
+    r:'Right — it fails the cross-check. Outdated, disagreeing with newer sources, wrong pricing unit. The #1 rank doesn’t save it.' }
+];
+
+/* =====================================================================
+   ARTICLE WIRING (works in both live and static modes)
+   ===================================================================== */
+let onSimStep = null, onFanSeed = null;
+
+function stepHTML(s){ return `<div class="step"><span class="t ${s.tag}">${s.tag==='retr'?'lookup':s.tag}</span><span class="x">${s.text}</span></div>`; }
+
+(function wireSimulator(){
+  const pick = document.getElementById('run-pick');
+  let idx = 0, running = false, timers = [];
+  function renderPick(){
+    pick.innerHTML = SIMS.map((s,i)=>`<button class="qbtn" data-i="${i}" aria-pressed="${i===idx}">${s.label}</button>`).join('')
+      + `<button class="runbtn" id="run-go">▶ Run both</button>`;
+  }
+  renderPick();
+  function reset(){
+    timers.forEach(clearTimeout); timers = [];
+    document.getElementById('ai-body').innerHTML = '';
+    document.getElementById('ag-body').innerHTML = '';
+    document.getElementById('ai-count').textContent = '0 retrievals';
+    document.getElementById('ag-count').textContent = '0 tool calls';
+    const v = document.getElementById('sim-verdict'); v.innerHTML=''; v.classList.remove('on');
+  }
+  function run(){
+    running = true; reset();
+    const btn = document.getElementById('run-go'); btn.disabled = true;
+    const sim = SIMS[idx];
+    const aiB = document.getElementById('ai-body'), agB = document.getElementById('ag-body');
+    let aiN=0, agN=0, t=0, t2=0;
+    const D = prefersReduced ? 0 : 1;
+    sim.ai.forEach(s=>{
+      t += 900*D;
+      timers.push(setTimeout(()=>{
+        aiB.insertAdjacentHTML('beforeend', stepHTML(s));
+        if(s.tag==='retr'){ aiN++; document.getElementById('ai-count').textContent = `${aiN} retrieval${aiN===1?'':'s'}`; }
+        if(onSimStep) onSimStep('ai', s.tag);
+      }, t));
+    });
+    sim.ag.forEach(s=>{
+      t2 += 1050*D;
+      timers.push(setTimeout(()=>{
+        if(s.pass){ agB.insertAdjacentHTML('beforeend', `<div class="passband">↻ pass ${s.pass}</div>`); }
+        else{
+          agB.insertAdjacentHTML('beforeend', stepHTML(s));
+          if(s.tag==='search'||s.tag==='fetch'||s.tag==='read'){ agN++; document.getElementById('ag-count').textContent = `${agN} tool call${agN===1?'':'s'}`; }
+          if(onSimStep) onSimStep('ag', s.tag);
+        }
+        const p = document.getElementById('ag-panel'); p.scrollTop = p.scrollHeight;
+      }, t2));
+    });
+    timers.push(setTimeout(()=>{
+      agB.insertAdjacentHTML('beforeend', `<div class="step"><span class="t done">done</span><span class="x"><strong>Done after ${agN} tool calls.</strong> Slower — but it verified, reformulated, and cited.</span></div>`);
+      const v = document.getElementById('sim-verdict');
+      v.innerHTML = sim.verdict; v.classList.add('on');
+      btn.disabled = false; running = false;
+    }, Math.max(t,t2) + 700*D));
+  }
+  pick.addEventListener('click', e=>{
+    const q = e.target.closest('[data-i]');
+    if(q && !running){ idx = +q.dataset.i; renderPick(); reset(); return; }
+    if(e.target.closest('#run-go') && !running) run();
+  });
+})();
+
+let fanIdx = 0;
+(function wireFan(){
+  const pick = document.getElementById('seo-pick');
+  function render(){
+    pick.innerHTML = FANS.map((f,i)=>`<button class="qbtn" data-i="${i}" aria-pressed="${i===fanIdx}">${f.seed}</button>`).join('');
+    const fl = document.getElementById('fanlist');
+    fl.innerHTML = FANS[fanIdx].qs.join('<br>');
+  }
+  render();
+  pick.addEventListener('click', e=>{
+    const b = e.target.closest('[data-i]'); if(!b) return;
+    fanIdx = +b.dataset.i; render();
+    if(onFanSeed) onFanSeed(fanIdx);
+  });
+})();
+
+let onQuizAnswer = null;
+(function wireQuiz(){
+  const c = document.getElementById('quiz-body');
+  let i = 0, score = 0, answered = false;
+  function render(){
+    if(i >= QUIZ.length){
+      const msg = score===QUIZ.length ? 'Perfect. You now grade pages the way the agent does.'
+        : score>=3 ? 'Solid — the #1-but-outdated one catches almost everybody.'
+        : 'Worth a second run. The test is always: can it open the page, and would it survive a cross-check?';
+      c.innerHTML = `<p class="prog">Complete</p><p class="qz-score">You got <em>${score} / ${QUIZ.length}</em></p><p style="font-size:14.5px; max-width:52ch">${msg}</p><button class="runbtn qz-next" id="qz-again">Run it again</button>`;
+      document.getElementById('qz-again').onclick = ()=>{ i=0; score=0; render(); };
+      return;
+    }
+    const q = QUIZ[i]; answered = false;
+    c.innerHTML = `<p class="prog">Scenario ${i+1} of ${QUIZ.length} · score ${score}</p>
+      <p class="scen">${q.s}</p>
+      <div class="qz-btns">
+        <button class="qz-btn yes" data-a="1">Cites it</button>
+        <button class="qz-btn no" data-a="0">Skips it</button>
+      </div><div id="qz-fb"></div>`;
+    c.querySelectorAll('.qz-btn').forEach(b=>{
+      b.onclick = ()=>{
+        if(answered) return; answered = true;
+        const correct = (b.dataset.a==='1') === q.a;
+        if(correct) score++;
+        c.querySelectorAll('.qz-btn').forEach(x=>x.disabled=true);
+        b.classList.add(correct?'right':'wrong');
+        if(onQuizAnswer) onQuizAnswer(q.a, correct);
+        document.getElementById('qz-fb').innerHTML =
+          `<div class="qz-fb ${correct?'right':'wrong'}"><b>${correct?'Correct.':'Not quite.'}</b>${correct?q.r:q.w}</div>
+           <button class="runbtn qz-next" id="qz-next">${i===QUIZ.length-1?'See your score':'Next scenario'} →</button>`;
+        document.getElementById('qz-next').onclick = ()=>{ i++; render(); };
+      };
+    });
+  }
+  render();
+})();
+
+/* scroll progress rail */
+addEventListener('scroll', ()=>{
+  const max = document.documentElement.scrollHeight - innerHeight;
+  document.getElementById('railfill').style.width = (max>0 ? (scrollY/max)*100 : 0).toFixed(2) + '%';
+}, { passive:true });
+
+/* =====================================================================
+   STATIC MODE — no stage; the article carries everything
+   ===================================================================== */
+function goStatic(){
+  document.body.classList.add('static-mode');
+  document.getElementById('fanlist').hidden = false;
+  document.querySelectorAll('[data-static]').forEach(el=>{ el.textContent = el.dataset.static; });
+  document.querySelectorAll('[data-static-hide]').forEach(el=>{ el.hidden = true; });
+}
+
+/* =====================================================================
+   STAGE MODE (version tabs) + 2D diagram sync + handoff note
+   ===================================================================== */
+let stageMode = '3d-bold';
+let activeScene = 'ask';
+const SCENE_NODES = {
+  ask:      ['query'],
+  loop:     ['search','read','decide'],
+  contrast: ['query','retrieve','answer'],
+  fanout:   ['query','search'],
+  fetch:    ['read'],
+  cite:     ['answer'],
+  drill:    ['query','search','read','decide','retrieve','answer']
+};
+function setSvgScene(name){
+  const svg = document.getElementById('svg-diagram');
+  if(svg) svg.setAttribute('data-scene', name);
+}
+function setStageMode(m){
+  stageMode = m;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.mode===m)));
+  const is2d = (m==='2d');
+  document.getElementById('svgstage').style.display = is2d ? 'grid' : 'none';
+  document.getElementById('hint').style.display = is2d ? 'none' : '';
+  const st = document.getElementById('stage'); if(st) st.style.visibility = is2d ? 'hidden' : 'visible';
+  if(is2d){
+    setSvgScene(activeScene);
+    document.querySelectorAll('.nlabel').forEach(el=>el.style.opacity='0');
+  }
+}
+document.querySelectorAll('#tabs button').forEach(b=>{
+  b.addEventListener('click', ()=>setStageMode(b.dataset.mode));
+});
+setSvgScene('ask');
+
+const handoffEl = document.getElementById('handoff');
+const openHandoff = ()=>handoffEl.classList.add('on');
+const closeHandoff = ()=>handoffEl.classList.remove('on');
+document.getElementById('handoff-btn').addEventListener('click', openHandoff);
+document.getElementById('handoff-close').addEventListener('click', closeHandoff);
+handoffEl.addEventListener('click', e=>{ if(e.target===handoffEl) closeHandoff(); });
+addEventListener('keydown', e=>{ if(e.key==='Escape') closeHandoff(); });
+openHandoff();
+
+/* =====================================================================
+   BOOT
+   ===================================================================== */
+const glProbe = document.createElement('canvas');
+const hasGL = !!(glProbe.getContext('webgl2') || glProbe.getContext('webgl'));
+
+document.getElementById('skip').addEventListener('click', e=>{
+  if(document.body.classList.contains('static-mode')) return;
+  e.preventDefault();
+  if(window.__stopWorld) window.__stopWorld();
+  goStatic(); scrollTo(0,0);
+});
+
+if(prefersReduced || !hasGL){
+  goStatic();
+} else {
+  startWorld().catch(err=>{
+    console.warn('3D model failed to start — static article instead.', err);
+    goStatic();
+  });
+}
+
+async function startWorld(){
+  const THREE = await import('three');
+  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  try{
+    await Promise.all([
+      document.fonts.load('700 92px "Bricolage Grotesque"'),
+      document.fonts.load('500 52px "Spline Sans Mono"'),
+      document.fonts.load('600 52px "Spline Sans Mono"')
+    ]);
+  }catch(e){}
+
+  const stageEl = document.getElementById('stage');
+  const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.3;
+  stageEl.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(COL.bg);
+  scene.fog = new THREE.FogExp2(COL.bg, 0.011);
+
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+  camera.position.set(2, 5, 50);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, 2, 0);
+  controls.enableDamping = true; controls.dampingFactor = 0.06;
+  controls.minDistance = 22; controls.maxDistance = 90;
+  /* keep the wheel readable: only gentle orbit, never edge-on or overhead */
+  controls.minPolarAngle = Math.PI * 0.34;
+  controls.maxPolarAngle = Math.PI * 0.60;
+  controls.minAzimuthAngle = -0.6;
+  controls.maxAzimuthAngle = 0.6;
+
+  /* size to the stage element; on desktop shift the composition into the
+     right (uncovered) part of the viewport */
+  function sizeRenderer(){
+    const r = stageEl.getBoundingClientRect();
+    renderer.setSize(r.width, r.height, false);
+    camera.aspect = r.width / r.height;
+    const desktop = matchMedia('(min-width:901px)').matches;
+    if(desktop){
+      const colW = Math.min(innerWidth*0.46, 680);
+      camera.setViewOffset(r.width, r.height, -colW/2, 0, r.width, r.height);
+    } else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
+  sizeRenderer();
+  addEventListener('resize', sizeRenderer);
+
+  scene.add(new THREE.AmbientLight(0x33473c, 1.35));
+  const key = new THREE.DirectionalLight(0xe8f2ea, 0.95); key.position.set(12, 26, 16); scene.add(key);
+  const rim = new THREE.DirectionalLight(COL.green, 0.5);  rim.position.set(-16, 8, -18); scene.add(rim);
+
+  const grid = new THREE.GridHelper(150, 38, COL.grid, COL.gridSoft);
+  grid.rotation.x = Math.PI/2;              // stand it up: a faint blueprint back-wall
+  grid.position.set(0, 2, -22);
+  grid.material.transparent = true; grid.material.opacity = 0.45;
+  scene.add(grid);
+  (()=>{
+    const N = 700, g = new THREE.BufferGeometry(), pos = new Float32Array(N*3);
+    for(let i=0;i<N;i++){ pos[i*3]=(Math.random()-.5)*160; pos[i*3+1]=Math.random()*46-8; pos[i*3+2]=(Math.random()-.5)*160; }
+    g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color:COL.greenLite, size:0.24, transparent:true, opacity:0.35, sizeAttenuation:true, depthWrite:false })));
+  })();
+
+  /* ---------------- geometry: the 2D layout, stood up in 3D ----------------
+     Exactly the shape of the flat diagram — Query on the left, Answer on the
+     right, the judgment loop arching across the TOP, Retrieve dipping along
+     the bottom — but built as an upright plane (XY) the camera faces head-on.
+     It reads as a loop like the 2D does, with real depth and flow on top. */
+  const RING_C = new THREE.Vector3(0, 5.5, 0), RING_R = 6.5;
+  const ringPos = a => new THREE.Vector3(RING_C.x + Math.cos(a)*RING_R, RING_C.y + Math.sin(a)*RING_R, RING_C.z);
+  const P = {
+    query:   new THREE.Vector3(-17, 1, 0),
+    answer:  new THREE.Vector3( 17, 1, 0),
+    retrieve:new THREE.Vector3(  0, -9, 0),
+    search:  ringPos(THREE.MathUtils.degToRad(206)),   // lower-left of the wheel (entry)
+    read:    ringPos(THREE.MathUtils.degToRad(90)),    // top
+    decide:  ringPos(THREE.MathUtils.degToRad(334))    // lower-right of the wheel (exit)
+  };
+  const R = { query:1.9, answer:2.1, retrieve:1.6, search:2.0, read:2.0, decide:2.2 };
+
+  const nodeMeshes = {}, pickTargets = [];
+  function makeNode(id){
+    const kind = NODES[id].kind;
+    const group = new THREE.Group(); group.position.copy(P[id]);
+    let geo, color, emissive, emInt, glowColor;
+    if(kind==='ai'){ geo = new THREE.IcosahedronGeometry(R[id], 2); color=0x14663C; emissive=COL.green; emInt=0.85; glowColor=COL.green; }
+    else if(kind==='answer'){ geo = new THREE.OctahedronGeometry(R[id], 0); color=COL.amber; emissive=COL.amber; emInt=0.6; glowColor=COL.amber; }
+    else if(kind==='io'){ geo = new THREE.BoxGeometry(R[id]*1.5, R[id]*1.5, R[id]*1.5); color=COL.paper; emissive=0xFFFFFF; emInt=0.08; glowColor=COL.paper; }
+    else { geo = new THREE.SphereGeometry(R[id], 22, 22); color=0xA2B2A9; emissive=0xA2B2A9; emInt=0.45; glowColor=COL.gray; }
+    const mat = new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity:emInt, roughness: kind==='plain'?0.8:0.35, metalness:0.12, flatShading: kind==='ai' });
+    const core = new THREE.Mesh(geo, mat); core.userData.id = id;
+    group.add(core); pickTargets.push(core);
+    let cage = null;
+    if(kind==='ai'){
+      cage = new THREE.LineSegments(
+        new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(R[id]*1.3, 1)),
+        new THREE.LineBasicMaterial({ color:COL.greenLite, transparent:true, opacity:0.35 }));
+      group.add(cage);
+    }
+    let glow = null;
+    if(kind==='ai' || kind==='answer'){
+      glow = new THREE.Mesh(new THREE.SphereGeometry(R[id]*1.55, 24, 24),
+        new THREE.MeshBasicMaterial({ color:glowColor, transparent:true, opacity:0.12, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.BackSide }));
+      group.add(glow);
+    }
+    scene.add(group);
+    nodeMeshes[id] = { group, core, cage, glow, kind, baseY:P[id].y, pulse:0, label:null };
+  }
+  Object.keys(NODES).forEach(makeNode);
+
+  const torus = new THREE.Mesh(
+    new THREE.TorusGeometry(RING_R, 0.16, 10, 140),
+    new THREE.MeshBasicMaterial({ color:COL.green, transparent:true, opacity:0.8 }));
+  torus.position.copy(RING_C);          // XY plane → faces the camera as a wheel
+  scene.add(torus);
+  const torusGlow = new THREE.Mesh(
+    new THREE.TorusGeometry(RING_R, 0.5, 10, 140),
+    new THREE.MeshBasicMaterial({ color:COL.green, transparent:true, opacity:0.16, blending:THREE.AdditiveBlending, depthWrite:false }));
+  torusGlow.position.copy(RING_C);
+  scene.add(torusGlow);
+
+  function bez(a, b, lift){
+    const mid = a.clone().add(b).multiplyScalar(0.5); mid.z += lift;   // bow toward the camera
+    return new THREE.QuadraticBezierCurve3(a, mid, b);
+  }
+  const lineCurve = new THREE.CatmullRomCurve3([P.query, new THREE.Vector3(-9, -6, 0.6), P.retrieve, new THREE.Vector3(9, -6, 0.6), P.answer]);
+  const entryCurve = bez(P.query, P.search, 4.5);
+  const exitCurve  = bez(P.decide, P.answer, 4.5);
+
+  function tubeFor(curve, color, opacity, radius=0.06){
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 60, radius, 8, false),
+      new THREE.MeshBasicMaterial({ color, transparent:true, opacity }));
+    scene.add(m); return m;
+  }
+  const lineTube  = tubeFor(lineCurve,  0xB2C1B8, 0.75, 0.13);
+  const entryTube = tubeFor(entryCurve, COL.green, 0.6, 0.1);
+  const exitTube  = tubeFor(exitCurve,  COL.green, 0.6, 0.1);
+
+  function makePackets(n, color){
+    const arr = [];
+    for(let i=0;i<n;i++){
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.64, 0.07),
+        new THREE.MeshBasicMaterial({ color, transparent:true, opacity:0.9 }));
+      m.userData.t = i/n; scene.add(m); arr.push(m);
+    }
+    return arr;
+  }
+  const linePk  = makePackets(3, COL.paper);
+  const entryPk = makePackets(2, COL.greenLite);
+  const exitPk  = makePackets(1, COL.amber);
+  const orbitPk = makePackets(7, COL.greenLite);
+  orbitPk.forEach((m,i)=>{ m.userData.a = (i/orbitPk.length)*Math.PI*2; });
+
+  /* ---------------- canvas-sprite labels ---------------- */
+  function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+  /* ---------------- crisp HTML labels, projected over the nodes ---------------- */
+  const labelWrap = document.getElementById('labels');
+  const LABELS = {
+    query:['Query','the customer’s question'], retrieve:['Retrieve once','no loop · AI Overview'],
+    search:['Search','writes its own queries'], read:['Read','opens full pages'],
+    decide:['Decide','enough yet? loop or exit'], answer:['Answer','written + cited']
+  };
+  const nodeLabels = {};
+  for(const id in LABELS){
+    const el = document.createElement('div');
+    el.className = 'nlabel ' + NODES[id].kind;
+    el.innerHTML = `<b>${LABELS[id][0]}</b><i>${LABELS[id][1]}</i>`;
+    labelWrap.appendChild(el);
+    nodeLabels[id] = el;
+  }
+  const colWpx = () => matchMedia('(min-width:901px)').matches ? Math.min(innerWidth*0.46, 680) : 0;
+  const _lp = new THREE.Vector3();
+  function projectLabels(){
+    if(stageMode==='2d') return;
+    const rect = stageEl.getBoundingClientRect();
+    const relevant = SCENE_NODES[activeScene] || [];
+    const cw = colWpx();
+    for(const id in nodeLabels){
+      const el = nodeLabels[id], nm = nodeMeshes[id];
+      _lp.copy(nm.group.position); _lp.y += R[id] + 1.5;
+      _lp.project(camera);
+      const x = (_lp.x*0.5+0.5)*rect.width + rect.left;
+      const y = (-_lp.y*0.5+0.5)*rect.height + rect.top;
+      const show = _lp.z < 1 && x > cw+26 && x < innerWidth-10 && y > 10 &&
+        (stageMode==='3d-full' || relevant.includes(id) || id===hovered || id===selected);
+      if(show){ el.style.transform = `translate(${x}px,${y}px) translate(-50%,-118%)`; el.style.opacity='1'; }
+      else el.style.opacity='0';
+    }
+  }
+
+  /* ---------------- chips (fan-out, fetch demo, citation demo) ---------------- */
+  const CHIP_STYLE = {
+    green:{ bg:'rgba(16,36,26,0.92)',  border:'rgba(47,200,117,0.8)',  text:'#9FF0C4' },
+    rose: { bg:'rgba(42,18,14,0.92)',  border:'rgba(201,96,78,0.85)',  text:'#F2B3A6' },
+    amber:{ bg:'rgba(42,32,12,0.94)',  border:'rgba(233,180,76,0.9)',  text:'#F5D998' }
+  };
+  let chips = [];
+  function clearChips(){ chips.forEach(s=>{ scene.remove(s); s.material.map.dispose(); s.material.dispose(); }); chips = []; }
+  function makeChip(text, variant='green'){
+    const st = CHIP_STYLE[variant];
+    const pad=40, fs=52;
+    const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+    ctx.font = `600 ${fs}px "Spline Sans Mono", monospace`;
+    const W = ctx.measureText(text).width + pad*2, H = fs + pad*1.6;
+    cv.width=W; cv.height=H;
+    ctx.fillStyle = st.bg;
+    roundRect(ctx,0,0,W,H,H/2); ctx.fill();
+    ctx.strokeStyle = st.border; ctx.lineWidth = 5;
+    roundRect(ctx,3,3,W-6,H-6,(H-6)/2); ctx.stroke();
+    ctx.fillStyle = st.text; ctx.font = `600 ${fs}px "Spline Sans Mono", monospace`; ctx.textBaseline='middle';
+    ctx.fillText(text, pad, H/2+2);
+    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false, fog:false, opacity:0 }));
+    spr.scale.set(W*0.0044, H*0.0044, 1);
+    return spr;
+  }
+  /* each chip: {from, home, delay, orbit?, fadeTo?, fadeAfter?} */
+  function spawnChips(defs){
+    clearChips();
+    const t0 = performance.now();
+    defs.forEach(d=>{
+      const spr = makeChip(d.text, d.variant);
+      spr.userData = { ...d, born:t0 + (d.delay||0), a:d.a||0 };
+      spr.position.copy(d.from);
+      scene.add(spr); chips.push(spr);
+    });
+  }
+  function fanDefs(fi){
+    const f = FANS[fi];
+    return f.qs.map((q,i)=>{
+      const a = (i / f.qs.length) * Math.PI*2 + 0.4;
+      const rr = RING_R + 4.5 + (i%3)*1.8;
+      return {
+        text:q, variant:'green', delay:i*260, a, rr, orbit:true,
+        from:P.query.clone().add(new THREE.Vector3(3,1,0)),
+        home:new THREE.Vector3(RING_C.x + Math.cos(a)*rr, RING_C.y + Math.sin(a)*rr, RING_C.z + (i%3-1)*1.2)
+      };
+    });
+  }
+  const fetchDefs = ()=>[
+    { text:'fast, readable page ✓', variant:'green', delay:200,
+      from:P.read.clone().add(new THREE.Vector3(-7, 7, 4)), home:P.read.clone().add(new THREE.Vector3(-6, 4.4, 0)) },
+    { text:'popup wall · JS-locked ✕', variant:'rose', delay:900, fadeTo:0.22, fadeAfter:2600,
+      from:P.read.clone().add(new THREE.Vector3(7, 7, 4)), home:P.read.clone().add(new THREE.Vector3(6, 4.4, 3)) }
+  ];
+  const citeDefs = ()=>[
+    { text:'day-by-day timeline · cited ✓', variant:'amber', delay:200,
+      from:P.answer.clone().add(new THREE.Vector3(-3, 8, 0)), home:P.answer.clone().add(new THREE.Vector3(-3, 5.4, 0)) },
+    { text:'“minimal downtime!” page', variant:'green', delay:700, fadeTo:0.18, fadeAfter:2400,
+      from:P.answer.clone().add(new THREE.Vector3(-4, 11.5, 2)), home:P.answer.clone().add(new THREE.Vector3(-4, 9, 2)) },
+    { text:'2022 pricing post', variant:'green', delay:1100, fadeTo:0.18, fadeAfter:2900,
+      from:P.answer.clone().add(new THREE.Vector3(-2, 14.5, 3)), home:P.answer.clone().add(new THREE.Vector3(-2, 12.5, 3)) }
+  ];
+  const askDefs = ()=>[
+    { text:'“coolsculpting vs lipo — what does it cost?”', variant:'green', delay:300,
+      from:P.query.clone().add(new THREE.Vector3(5, 4, 0)), home:P.query.clone().add(new THREE.Vector3(5, 2, 0)) }
+  ];
+
+  /* answer flash */
+  const flash = new THREE.Mesh(new THREE.RingGeometry(1, 1.18, 48),
+    new THREE.MeshBasicMaterial({ color:COL.amber, transparent:true, opacity:0, side:THREE.DoubleSide, depthWrite:false }));
+  flash.position.copy(P.answer);        // XY plane → faces the camera
+  scene.add(flash);
+  let flashT = 1e9;
+  const fireFlash = ()=>{ flashT = 0; };
+
+  /* ---------------- world mode ---------------- */
+  const worldTarget = { line:0.15, loop:0.15, loopRate:0.28, exitEvery:7 };
+  const worldNow    = { line:0.15, loop:0.15 };
+  const setWorld = v => Object.assign(worldTarget, v);
+
+  /* ---------------- scenes (driven by article scroll) ---------------- */
+  const CAM = {
+    ask:     { pos:new THREE.Vector3(-9, 3, 38),  look:new THREE.Vector3(-15, 1, 0) },
+    loop:    { pos:new THREE.Vector3(2, 7, 32),   look:new THREE.Vector3(0, 6, 0) },
+    contrast:{ pos:new THREE.Vector3(2, 4, 54),   look:new THREE.Vector3(0, 1, 0) },
+    fanout:  { pos:new THREE.Vector3(2, 6, 50),   look:new THREE.Vector3(0, 5, 0) },
+    fetch:   { pos:new THREE.Vector3(2, 11, 30),  look:new THREE.Vector3(0, 11, 0) },
+    cite:    { pos:new THREE.Vector3(11, 4, 34),  look:new THREE.Vector3(15, 1, 0) },
+    drill:   { pos:new THREE.Vector3(2, 4, 58),   look:new THREE.Vector3(0, 1, 0) }
+  };
+  const SCENES = {
+    ask:     ()=>{ setWorld({ line:0.4,  loop:0.4,  loopRate:0.12, exitEvery:99 }); spawnChips(askDefs()); },
+    loop:    ()=>{ setWorld({ line:0.3,  loop:1,    loopRate:0.3,  exitEvery:5.5 }); clearChips(); },
+    contrast:()=>{ setWorld({ line:1,    loop:1,    loopRate:0.3,  exitEvery:7 }); clearChips(); },
+    fanout:  ()=>{ setWorld({ line:0.35, loop:1,    loopRate:0.34, exitEvery:8 }); spawnChips(fanDefs(fanIdx)); },
+    fetch:   ()=>{ setWorld({ line:0.3,  loop:1,    loopRate:0.3,  exitEvery:99 }); spawnChips(fetchDefs()); },
+    cite:    ()=>{ setWorld({ line:0.3,  loop:1,    loopRate:0.3,  exitEvery:4 }); spawnChips(citeDefs()); },
+    drill:   ()=>{ setWorld({ line:0.55, loop:0.55, loopRate:0.18, exitEvery:9 }); clearChips(); }
+  };
+  function playScene(name, { fly=true } = {}){
+    if(name===activeScene) return;
+    activeScene = name;
+    SCENES[name]();
+    setSvgScene(name);
+    if(fly) flyTo(CAM[name].pos, CAM[name].look);
+  }
+  onFanSeed = fi => { if(activeScene==='fanout') spawnChips(fanDefs(fi)); };
+  onSimStep = (side, tag)=>{
+    if(side==='ai'){ if(tag==='retr') pulse('retrieve'); if(tag==='answer'){ pulse('answer'); fireFlash(); } }
+    else {
+      if(tag==='search') pulse('search');
+      if(tag==='read'||tag==='fetch') pulse('read');
+      if(tag==='think') pulse('decide');
+      if(tag==='answer'){ pulse('decide'); pulse('answer'); fireFlash(); }
+    }
+  };
+  onQuizAnswer = (cited, correct)=>{ if(correct && cited){ pulse('answer'); fireFlash(); } };
+
+  /* drive the scene from scroll position: the active section is the last one
+     whose top has crossed 55% of the viewport (robust against font reflows) */
+  const sections = [...document.querySelectorAll('section[data-scene]')];
+  function syncScene(){
+    const mid = innerHeight*0.55;
+    let cur = sections[0];
+    for(const s of sections){ if(s.getBoundingClientRect().top <= mid) cur = s; }
+    playScene(cur.dataset.scene);
+  }
+  addEventListener('scroll', ()=>requestAnimationFrame(syncScene), { passive:true });
+  addEventListener('resize', syncScene);
+
+  /* ---------------- inspector card ---------------- */
+  const cardEl = document.getElementById('card');
+  const cardBody = document.getElementById('card-body');
+  let selected = null, hovered = null;
+  function renderCard(id){
+    const n = NODES[id];
+    const tag = n.kind==='ai' ? '<span class="kick green">Agent · inside the loop</span>'
+      : n.kind==='plain' ? '<span class="kick plain">The single pass</span>'
+      : '<span class="kick amber">Shared by both paths</span>';
+    cardBody.innerHTML = `${tag}<h2>${n.title}</h2><p>${n.plain}</p>
+      <div class="io">${n.io.map(([k,v])=>`<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('')}</div>`;
+    cardEl.classList.add('on');
+  }
+  const hideCard = ()=>{ cardEl.classList.remove('on'); };
+  document.getElementById('card-close').addEventListener('click', ()=>{ selected=null; hideCard(); });
+  addEventListener('keydown', e=>{ if(e.key==='Escape'){ selected=null; hideCard(); } });
+
+  /* picking */
+  const raycaster = new THREE.Raycaster();
+  const mouse = new THREE.Vector2(-2,-2);
+  renderer.domElement.addEventListener('pointermove', e=>{
+    const r = renderer.domElement.getBoundingClientRect();
+    mouse.x = ((e.clientX-r.left)/r.width)*2-1;
+    mouse.y = -((e.clientY-r.top)/r.height)*2+1;
+  });
+  renderer.domElement.addEventListener('pointerleave', ()=>mouse.set(-2,-2));
+  renderer.domElement.addEventListener('click', ()=>{
+    if(hovered){ selected = hovered; renderCard(hovered); }
+    else { selected = null; hideCard(); }
+  });
+
+  /* camera */
+  const camGoal = new THREE.Vector3(), lookGoal = new THREE.Vector3();
+  let focusing = false;
+  function flyTo(pos, look){ camGoal.copy(pos); lookGoal.copy(look); focusing = true; }
+
+  /* stage buttons */
+  let motionOn = true;
+  document.getElementById('btn-motion').addEventListener('click', function(){
+    motionOn = !motionOn;
+    document.getElementById('motion-state').textContent = motionOn ? 'on' : 'off';
+    this.setAttribute('aria-pressed', String(motionOn));
+  });
+  document.getElementById('btn-reset').addEventListener('click', ()=>{
+    selected=null; hideCard();
+    if(activeScene) flyTo(CAM[activeScene].pos, CAM[activeScene].look);
+  });
+
+  const pulse = id => { nodeMeshes[id].pulse = 1; };
+
+  let running = true, dead = false;
+  document.addEventListener('visibilitychange', ()=>{ running = !document.hidden; });
+  window.__stopWorld = ()=>{ dead = true; };
+
+  /* ---------------- animation loop ---------------- */
+  const clock = new THREE.Clock();
+  let exitClock = 0, exitActive = false, exitT = 0;
+
+  function animate(){
+    if(dead) return;
+    requestAnimationFrame(animate);
+    if(!running || stageMode==='2d'){ clock.getDelta(); return; }
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const t = clock.elapsedTime;
+
+    worldNow.line += (worldTarget.line - worldNow.line)*0.06;
+    worldNow.loop += (worldTarget.loop - worldNow.loop)*0.06;
+    const L = worldNow.line, O = worldNow.loop;
+
+    lineTube.material.opacity  = 0.75*L;
+    torus.material.opacity     = 0.8*O;
+    torusGlow.material.opacity = 0.16*O + (motionOn? Math.sin(t*1.4)*0.04*O : 0);
+    entryTube.material.opacity = 0.6*O;
+    exitTube.material.opacity  = 0.6*O;
+
+    const relevant = SCENE_NODES[activeScene] || [];
+    for(const id in nodeMeshes){
+      const nm = nodeMeshes[id];
+      const sysOp = (nm.kind==='plain') ? (0.5+0.5*L) : (nm.kind==='ai') ? (0.5+0.5*O) : 1;
+      const isActive = (id===hovered || id===selected);
+      let focus = 1;
+      if(stageMode==='3d-bold' && relevant.length && !relevant.includes(id) && !isActive) focus = 0.32;
+      nm.pulse = Math.max(0, nm.pulse - dt*1.6);
+      const lift = (isActive?1.1:0) + nm.pulse*0.9;
+      const bob = motionOn ? Math.sin(t*0.7 + nm.baseY*3)*0.12 : 0;
+      const ty = nm.baseY + lift + bob;
+      nm.group.position.y += (ty - nm.group.position.y)*0.12;
+
+      if(motionOn){
+        if(nm.kind==='ai'){ nm.core.rotation.y += dt*0.35; nm.core.rotation.x += dt*0.1; if(nm.cage){ nm.cage.rotation.y -= dt*0.22; nm.cage.rotation.z += dt*0.09; } }
+        if(nm.kind==='answer'){ nm.core.rotation.y += dt*0.45; }
+      }
+      const mat = nm.core.material;
+      let baseEm = nm.kind==='ai' ? 0.75 + (motionOn?Math.sin(t*1.6+1)*0.18:0)
+                 : nm.kind==='answer' ? 0.5 + (motionOn?Math.sin(t*1.9)*0.14:0)
+                 : nm.kind==='io' ? 0.08 : 0.2;
+      baseEm *= sysOp * focus;
+      mat.emissiveIntensity += ((isActive? baseEm+0.8 : baseEm + nm.pulse*1.4) - mat.emissiveIntensity)*0.12;
+      mat.transparent = true;
+      mat.opacity += (((0.5 + 0.5*sysOp)*focus) - mat.opacity)*0.08;
+      if(nm.glow){
+        const gTarget = ((isActive?0.24:0.12*sysOp) + nm.pulse*0.25)*focus;
+        nm.glow.material.opacity += (gTarget - nm.glow.material.opacity)*0.1;
+        const gs = 1 + (isActive?0.2:0) + nm.pulse*0.3;
+        nm.glow.scale.setScalar(nm.glow.scale.x + (gs - nm.glow.scale.x)*0.1);
+      }
+      if(nm.cage) nm.cage.material.opacity = 0.35*sysOp*focus;
+    }
+
+    if(motionOn){
+      const move = (pk, curve, speed, op)=>{
+        pk.forEach(p=>{
+          p.userData.t += dt*speed;
+          if(p.userData.t>1) p.userData.t -= 1;
+          curve.getPointAt(p.userData.t, p.position);
+          const e = p.userData.t, a = Math.min(e, 1-e)*4;
+          p.material.opacity = op * (0.3 + Math.min(0.7, a));
+          p.quaternion.copy(camera.quaternion);
+        });
+      };
+      move(linePk, lineCurve, 0.085, L);
+      move(entryPk, entryCurve, 0.16, O);
+      orbitPk.forEach(p=>{
+        p.userData.a += dt*worldTarget.loopRate;
+        p.position.set(RING_C.x + Math.cos(p.userData.a)*RING_R, RING_C.y + Math.sin(p.userData.a)*RING_R, RING_C.z);
+        p.material.opacity = 0.85*O;
+        p.quaternion.copy(camera.quaternion);
+      });
+      exitClock += dt;
+      if(!exitActive && exitClock > worldTarget.exitEvery && O > 0.5){
+        exitActive = true; exitT = 0; pulse('decide');
+      }
+      if(exitActive){
+        exitT += dt*0.35;
+        if(exitT >= 1){ exitActive = false; exitClock = 0; pulse('answer'); fireFlash(); exitPk[0].material.opacity = 0; }
+        else{
+          exitCurve.getPointAt(exitT, exitPk[0].position);
+          exitPk[0].material.opacity = 0.95*O;
+          exitPk[0].quaternion.copy(camera.quaternion);
+        }
+      } else exitPk[0].material.opacity = 0;
+    }
+
+    flashT += dt;
+    if(flashT < 1.2){
+      const k = flashT/1.2;
+      flash.scale.setScalar(1 + k*6);
+      flash.material.opacity = (1-k)*0.6;
+    } else flash.material.opacity = 0;
+
+    /* chips fly + settle (+ optional orbit / fade) */
+    if(chips.length){
+      const now = performance.now();
+      chips.forEach(s=>{
+        const age = (now - s.userData.born)/900;
+        if(age<0){ s.material.opacity = 0; return; }
+        const k = Math.min(1, age);
+        const ease = 1 - Math.pow(1-k, 3);
+        if(k<1){
+          s.position.lerpVectors(s.userData.from, s.userData.home, ease);
+          s.material.opacity = ease*0.95;
+        } else {
+          let op = 0.95;
+          if(s.userData.fadeAfter && (now - s.userData.born) > s.userData.fadeAfter) op = s.userData.fadeTo;
+          s.material.opacity += (op - s.material.opacity)*0.06;
+          if(s.userData.orbit && motionOn){
+            s.userData.a += dt*0.05;
+            s.position.set(RING_C.x + Math.cos(s.userData.a)*s.userData.rr, s.userData.home.y + Math.sin(t+s.userData.rr)*0.25, RING_C.z + Math.sin(s.userData.a)*s.userData.rr);
+          } else if(motionOn){
+            s.position.y = s.userData.home.y + Math.sin(t*0.8 + s.userData.home.x)*0.15;
+          }
+        }
+      });
+    }
+
+    /* hover raycast */
+    raycaster.setFromCamera(mouse, camera);
+    const hits = raycaster.intersectObjects(pickTargets, false);
+    const nh = hits.length ? hits[0].object.userData.id : null;
+    if(nh!==hovered){
+      hovered = nh;
+      renderer.domElement.style.cursor = hovered ? 'pointer' : 'grab';
+      if(hovered && !selected) renderCard(hovered);
+      else if(!hovered && !selected) hideCard();
+    }
+
+    if(focusing){
+      camera.position.lerp(camGoal, 0.05);
+      controls.target.lerp(lookGoal, 0.07);
+      if(camera.position.distanceTo(camGoal) < 0.4) focusing = false;
+    }
+    controls.update();
+    renderer.render(scene, camera);
+    projectLabels();
+  }
+
+  document.getElementById('loading').classList.add('hide');
+  activeScene = null;
+  playScene('ask', { fly:false });
+  camera.position.copy(CAM.ask.pos); controls.target.copy(CAM.ask.look);
+  animate();
+}
+</script>
+</body>
+</html>
