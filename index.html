@@ -325,34 +325,6 @@ svg[data-scene="contrast"] #halo-retrieve{ opacity:1 }
 .fan-hint{ opacity:0 }
 svg[data-scene="fanout"] .fan-hint{ opacity:1 }
 
-/* ---------------- handoff note ---------------- */
-#handoff-btn{
-  position:fixed; left:14px; bottom:14px; z-index:55;
-  appearance:none; cursor:pointer; font:inherit; font-weight:700; font-size:12.5px;
-  color:var(--ink); background:var(--paper); border:1px solid var(--line);
-  border-radius:999px; padding:9px 15px; box-shadow:var(--shadow-card);
-}
-#handoff-btn:hover{ border-color:var(--green-deep); color:var(--green-deep) }
-#handoff{
-  position:fixed; inset:0; z-index:70; display:none; place-items:center; padding:20px;
-  background:oklch(0.08 0.01 160 / .6); backdrop-filter:blur(3px);
-}
-#handoff.on{ display:grid }
-#handoff .panel{
-  background:var(--paper); color:var(--ink); border-radius:16px; box-shadow:var(--shadow-card);
-  max-width:500px; width:100%; max-height:86vh; overflow:auto; padding:26px 28px;
-}
-#handoff h2{ font-size:22px; font-weight:800; letter-spacing:-.015em; margin:0 0 6px }
-#handoff .from{ font-family:var(--font-mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); margin:0 0 14px }
-#handoff p{ font-size:14.5px; line-height:1.6; color:var(--ink-2); margin:0 0 12px }
-#handoff p strong{ color:var(--ink) }
-#handoff h3{ font-size:12px; font-family:var(--font-mono); letter-spacing:.1em; text-transform:uppercase; color:var(--green-deep); margin:18px 0 8px }
-#handoff ul{ margin:0 0 8px; padding:0; list-style:none; display:grid; gap:9px }
-#handoff li{ font-size:14px; line-height:1.5; color:var(--ink-2); padding-left:16px; position:relative }
-#handoff li::before{ content:'›'; position:absolute; left:0; color:var(--green-deep); font-weight:700 }
-#handoff li b{ color:var(--ink) }
-#handoff .x{ appearance:none; cursor:pointer; margin-top:10px; border:none; background:var(--green-deep); color:#fff; font:inherit; font-weight:700; font-size:13.5px; border-radius:999px; padding:10px 22px }
-
 /* ---------------- a11y ---------------- */
 .skip{
   position:fixed; left:12px; top:-64px; z-index:60;
@@ -383,7 +355,6 @@ body.static-mode #fallback-diagram{ display:block }
   #tabs .lbl{ display:none }
   #tabs button{ padding:7px 12px; font-size:12px }
   #svgstage{ inset:0 0 auto 0; height:42vh; padding:12px }
-  #handoff-btn{ left:10px; bottom:10px; font-size:12px; padding:8px 13px }
 }
 @media (prefers-reduced-motion: reduce){
   *{ animation-duration:.01ms !important; transition-duration:.01ms !important }
@@ -479,31 +450,6 @@ body.static-mode #fallback-diagram{ display:block }
     <text class="title" x="790" y="405" text-anchor="middle" font-size="17" fill="#F5D998">ANSWER</text>
     <text x="790" y="425" text-anchor="middle" font-size="12" fill="#B99A52">written + cited</text>
   </svg>
-</div>
-
-<!-- teammate handoff -->
-<button id="handoff-btn">✎ Note for the team</button>
-<div id="handoff" role="dialog" aria-modal="true" aria-label="Handoff note">
-  <div class="panel">
-    <h2>Three looks — pick one and finish it.</h2>
-    <p class="from">Note from Gabe · internal handoff</p>
-    <p>Same article, <strong>three versions of the diagram</strong> on the right. Switch with the <strong>View</strong> tabs at the top of the model. Whichever reads best, keep it and delete the other two.</p>
-    <h3>The three</h3>
-    <ul>
-      <li><b>3D · Bold</b> — the live model, but it only labels the 2–3 nodes the section you’re reading is about. Calmest, most focused.</li>
-      <li><b>3D · Full</b> — same model with every node labelled at once. Shows the whole machine.</li>
-      <li><b>2D · Flat</b> — a plain schematic, no 3D. Maximum legibility, least spectacle.</li>
-    </ul>
-    <h3>What’s still rough</h3>
-    <ul>
-      <li>Copy is mine — <b>sanity-check the SEO claims</b> and swap in real client examples/numbers.</li>
-      <li>The <b>2D diagram’s motion is minimal</b> — polish it or cut it depending on which we keep.</li>
-      <li><b>Mobile spacing</b> needs a pass (tabs + controls get tight on phones).</li>
-      <li>Once we pick, <b>delete the other two treatments</b> and the View tabs.</li>
-      <li>Needs internet on load (three.js + fonts are on a CDN).</li>
-    </ul>
-    <button class="x" id="handoff-close">Got it</button>
-  </div>
 </div>
 
 <aside id="card" aria-live="polite">
@@ -921,7 +867,7 @@ function goStatic(){
 }
 
 /* =====================================================================
-   STAGE MODE (version tabs) + 2D diagram sync + handoff note
+   STAGE MODE (version tabs) + 2D diagram sync
    ===================================================================== */
 let stageMode = '3d-bold';
 let activeScene = 'ask';
@@ -954,15 +900,6 @@ document.querySelectorAll('#tabs button').forEach(b=>{
   b.addEventListener('click', ()=>setStageMode(b.dataset.mode));
 });
 setSvgScene('ask');
-
-const handoffEl = document.getElementById('handoff');
-const openHandoff = ()=>handoffEl.classList.add('on');
-const closeHandoff = ()=>handoffEl.classList.remove('on');
-document.getElementById('handoff-btn').addEventListener('click', openHandoff);
-document.getElementById('handoff-close').addEventListener('click', closeHandoff);
-handoffEl.addEventListener('click', e=>{ if(e.target===handoffEl) closeHandoff(); });
-addEventListener('keydown', e=>{ if(e.key==='Escape') closeHandoff(); });
-openHandoff();
 
 /* =====================================================================
    BOOT
